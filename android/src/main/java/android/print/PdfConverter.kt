@@ -27,6 +27,7 @@ class PdfConverter(
     private val html: String,
     private val file: File,
     private val printAttributes: PrintAttributes,
+    private val pageMargin: String?,
     private val shouldEncode: Boolean,
     private val baseURL: String?,
     private val promise: Promise
@@ -73,10 +74,10 @@ class PdfConverter(
             if (isPrinting || isFinished) return
             isPrinting = true
 
-            try {
-                print(view.createPrintDocumentAdapter())
-            } catch (e: Exception) {
-                fail("PDF_PAGE_LOAD_ERROR", "Error processing loaded page: ${e.message}", e)
+            if (pageMargin == null) {
+                print(view)
+            } else {
+                view.evaluateJavascript(pageMarginScript(pageMargin)) { print(view) }
             }
         }
 
@@ -92,7 +93,27 @@ class PdfConverter(
         }
     }
 
-    private fun print(adapter: PrintDocumentAdapter) {
+    // PrintAttributes margins make the WebView hang without ever finishing the
+    // write, so set them in CSS. Going first lets the document's own @page win.
+    private fun pageMarginScript(margin: String) = """
+        (function () {
+          var style = document.createElement('style');
+          style.textContent = '@page { margin: $margin; }';
+          document.head.insertBefore(style, document.head.firstChild);
+        })();
+    """.trimIndent()
+
+    private fun print(view: WebView) {
+        if (isFinished) return
+
+        try {
+            layout(view.createPrintDocumentAdapter())
+        } catch (e: Exception) {
+            fail("PDF_PAGE_LOAD_ERROR", "Error processing loaded page: ${e.message}", e)
+        }
+    }
+
+    private fun layout(adapter: PrintDocumentAdapter) {
         adapter.onLayout(null, printAttributes, null, object : PrintDocumentAdapter.LayoutResultCallback() {
             override fun onLayoutFinished(info: PrintDocumentInfo?, changed: Boolean) {
                 if (isFinished) return

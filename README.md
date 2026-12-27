@@ -62,16 +62,23 @@ export default class Example extends Component {
 | `height`    | number    | 792                     | Set document height (points)                                                                                                                               |
 | `width`     | number    | 612                     | Set document width (points)                                                                                                                                |
 
+#### Padding
+
+| Param           | Type   | Default                 | Note                                                          |
+| --------------- | ------ | ----------------------- | ------------------------------------------------------------- |
+| `paddingLeft`   | number | 10 on iOS, 0 on Android | Outer left padding (points)                                   |
+| `paddingRight`  | number | 10 on iOS, 0 on Android | Outer right padding (points)                                  |
+| `paddingTop`    | number | 10 on iOS, 0 on Android | Outer top padding (points)                                    |
+| `paddingBottom` | number | 10 on iOS, 0 on Android | Outer bottom padding (points)                                 |
+| `padding`       | number |                         | Outer padding for all sides (points), overrides options above |
+
+On Android, an `@page` margin in your own CSS takes priority over the padding options.
+
 #### iOS Only
 
-| Param           | Type   | Default | Note                                                                     |
-| --------------- | ------ | ------- | ------------------------------------------------------------------------ |
-| `paddingLeft`   | number | 10      | Outer left padding (points)                                              |
-| `paddingRight`  | number | 10      | Outer right padding (points)                                             |
-| `paddingTop`    | number | 10      | Outer top padding (points)                                               |
-| `paddingBottom` | number | 10      | Outer bottom padding (points)                                            |
-| `padding`       | number | 10      | Outer padding for any side (points), overrides any padding listed before |
-| `bgColor`       | string | #F6F5F0 | Background color in Hexadecimal                                          |
+| Param     | Type   | Default | Note                            |
+| --------- | ------ | ------- | ------------------------------- |
+| `bgColor` | string | #F6F5F0 | Background color in Hexadecimal |
 
 ## Contributing
 

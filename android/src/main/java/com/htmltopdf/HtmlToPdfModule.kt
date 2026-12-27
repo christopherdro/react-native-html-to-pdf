@@ -30,6 +30,11 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
         private const val BASE_URL = "baseURL"
         private const val HEIGHT = "height"
         private const val WIDTH = "width"
+        private const val PADDING = "padding"
+        private const val PADDING_TOP = "paddingTop"
+        private const val PADDING_BOTTOM = "paddingBottom"
+        private const val PADDING_LEFT = "paddingLeft"
+        private const val PADDING_RIGHT = "paddingRight"
         private const val PDF_EXTENSION = ".pdf"
         private const val PDF_PREFIX = "PDF_"
 
@@ -105,6 +110,7 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
                     html = htmlString,
                     file = destinationFile,
                     printAttributes = getPrintAttributes(options),
+                    pageMargin = getPageMargin(options),
                     shouldEncode = shouldEncode,
                     baseURL = baseURL,
                     promise = promise
@@ -148,6 +154,16 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
             .setResolution(PrintAttributes.Resolution("RESOLUTION_ID", "RESOLUTION_ID", 600, 600))
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .build()
+    }
+
+    /** CSS margin for the padding options, or null when none are set. */
+    private fun getPageMargin(options: ReadableMap): String? {
+        val padding = options.getDoubleOrNull(PADDING)
+        val sides = listOf(PADDING_TOP, PADDING_RIGHT, PADDING_BOTTOM, PADDING_LEFT)
+            .map { padding ?: options.getDoubleOrNull(it) }
+
+        if (sides.all { it == null }) return null
+        return sides.joinToString(" ") { "${it ?: 0.0}pt" }
     }
 
     private fun pointsToMils(points: Double): Int = (points * 1000 / 72).toInt()
