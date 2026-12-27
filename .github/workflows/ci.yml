@@ -108,6 +108,7 @@ jobs:
 
   build-ios:
     runs-on: macos-15
+    timeout-minutes: 45
     env:
       XCODE_VERSION: 16.4
       TURBO_CACHE_DIR: .turbo/ios
@@ -142,6 +143,9 @@ jobs:
 
       - name: Install cocoapods
         if: env.turbo_cache_hit != 1 && steps.cocoapods-cache.outputs.cache-hit != 'true'
+        env:
+          # Use React Native's prebuilt third-party dependencies
+          RCT_USE_RN_DEP: 1
         run: |
           cd example
           bundle install
