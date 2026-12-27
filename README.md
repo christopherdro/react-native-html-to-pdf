@@ -8,7 +8,15 @@ Convert html strings to PDF documents using React Native
 npm install react-native-html-to-pdf
 ```
 
-## Usage
+### Architecture support
+
+Version 1.x only supports the [New Architecture](https://reactnative.dev/architecture/landing-page). If your app still uses the legacy architecture, install version 0.12 instead:
+
+```sh
+npm install react-native-html-to-pdf@0.12.0
+```
+
+The error `TurboModuleRegistry.getEnforcing(...): 'HtmlToPdf' could not be found` usually means one of two things: the New Architecture is disabled, or the native app was not rebuilt after installing the package. Run `pod install` for iOS, then rebuild the app.
 
 ## Usage
 
@@ -64,12 +72,6 @@ export default class Example extends Component {
 | `paddingBottom` | number | 10      | Outer bottom padding (points)                                            |
 | `padding`       | number | 10      | Outer padding for any side (points), overrides any padding listed before |
 | `bgColor`       | string | #F6F5F0 | Background color in Hexadecimal                                          |
-
-#### Android Only
-
-| Param   | Type  | Default | Note                                                                    |
-| ------- | ----- | ------- | ----------------------------------------------------------------------- |
-| `fonts` | Array |         | Allow custom fonts `['/fonts/TimesNewRoman.ttf', '/fonts/Verdana.ttf']` |
 
 ## Contributing
 
