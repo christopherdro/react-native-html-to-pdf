@@ -13,6 +13,13 @@ const paragraphs = Array.from(
   (_, i) => `<p style="line-height: 30px">Line${i + 1}</p>`
 ).join('');
 
+// Every block has three lines, so page breaks would split some of them.
+const blocks = Array.from(
+  { length: 40 },
+  (_, i) =>
+    `<div style="page-break-inside: avoid">${`<p style="line-height: 31px">Block${i}</p>`.repeat(3)}</div>`
+).join('');
+
 const run = async (options: Partial<PDFOptions>) => {
   try {
     const pdf = await generatePDF({ base64: true, ...options } as PDFOptions);
@@ -37,6 +44,15 @@ async function runAll() {
     widthOnly: await run({ html: page('WidthOnly'), width: 400 }),
     multiPage: await run({ html: page(paragraphs), padding: 0 }),
     padding: await run({ html: page(paragraphs), padding: 72 }),
+    pageText: await run({
+      html: page(paragraphs),
+      header: { left: 'Left', right: '"Quoted\\Right"', fontSize: 14 },
+      footer: { center: 'Page {page} of {pages}' },
+    }),
+    pageBreak: await run({
+      html: page('<p style="page-break-after: always">One</p><p>Two</p>'),
+    }),
+    keepBlocks: await run({ html: page(blocks) }),
     missingHtml: await run({}),
   };
 }

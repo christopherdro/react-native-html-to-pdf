@@ -1,5 +1,16 @@
 import { TurboModuleRegistry, type TurboModule } from 'react-native';
 
+/**
+ * A line of text printed on every page. `{page}` and `{pages}` are replaced with
+ * the current page number and the total number of pages.
+ */
+export interface PDFPageText {
+  left?: string;
+  center?: string;
+  right?: string;
+  fontSize?: number;
+}
+
 export interface PDFOptions {
   html: string;
   fileName?: string;
@@ -11,6 +22,8 @@ export interface PDFOptions {
   paddingBottom?: number;
   paddingLeft?: number;
   paddingRight?: number;
+  header?: PDFPageText;
+  footer?: PDFPageText;
   bgColor?: string;
   directory?: string;
   baseURL?: string;

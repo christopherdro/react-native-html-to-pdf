@@ -35,12 +35,19 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
         private const val PADDING_BOTTOM = "paddingBottom"
         private const val PADDING_LEFT = "paddingLeft"
         private const val PADDING_RIGHT = "paddingRight"
+        private const val HEADER = "header"
+        private const val FOOTER = "footer"
+        private const val FONT_SIZE = "fontSize"
         private const val PDF_EXTENSION = ".pdf"
         private const val PDF_PREFIX = "PDF_"
 
         // US Letter, in points
         private const val DEFAULT_WIDTH = 612.0
         private const val DEFAULT_HEIGHT = 792.0
+
+        // Leaves room for a header or footer when its padding is not set
+        private const val DEFAULT_PAGE_TEXT_PADDING = 36.0
+        private const val DEFAULT_FONT_SIZE = 10.0
     }
 
     override fun getName(): String = NAME
@@ -110,7 +117,7 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
                     html = htmlString,
                     file = destinationFile,
                     printAttributes = getPrintAttributes(options),
-                    pageMargin = getPageMargin(options),
+                    pageStyle = getPageStyle(options),
                     shouldEncode = shouldEncode,
                     baseURL = baseURL,
                     promise = promise
@@ -156,20 +163,52 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
             .build()
     }
 
-    /** CSS margin for the padding options, or null when none are set. */
-    private fun getPageMargin(options: ReadableMap): String? {
+    /** CSS for the padding, header and footer options, or null when none are set. */
+    private fun getPageStyle(options: ReadableMap): String? {
+        val header = options.getMapOrNull(HEADER)
+        val footer = options.getMapOrNull(FOOTER)
         val padding = options.getDoubleOrNull(PADDING)
-        val sides = listOf(PADDING_TOP, PADDING_RIGHT, PADDING_BOTTOM, PADDING_LEFT)
-            .map { padding ?: options.getDoubleOrNull(it) }
+        val sides = listOf(
+            PADDING_TOP to header?.let { DEFAULT_PAGE_TEXT_PADDING },
+            PADDING_RIGHT to null,
+            PADDING_BOTTOM to footer?.let { DEFAULT_PAGE_TEXT_PADDING },
+            PADDING_LEFT to null
+        ).map { (name, default) -> padding ?: options.getDoubleOrNull(name) ?: default }
 
         if (sides.all { it == null }) return null
-        return sides.joinToString(" ") { "${it ?: 0.0}pt" }
+        val margin = sides.joinToString(" ") { "${it ?: 0.0}pt" }
+        return "@page { margin: $margin; ${getPageText("top", header)}${getPageText("bottom", footer)}}"
+    }
+
+    /** CSS page margin boxes, which WebView supports since version 131. */
+    private fun getPageText(edge: String, text: ReadableMap?): String {
+        if (text == null) return ""
+        val fontSize = text.getDoubleOrNull(FONT_SIZE) ?: DEFAULT_FONT_SIZE
+
+        return listOf("left", "center", "right")
+            .filter { text.hasKey(it) && !text.isNull(it) }
+            .joinToString("") {
+                "@$edge-$it { content: ${toCssContent(text.getString(it)!!)}; font: ${fontSize}pt sans-serif; } "
+            }
+    }
+
+    private fun toCssContent(text: String): String {
+        val escaped = text
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\a ")
+            .replace("{page}", "\" counter(page) \"")
+            .replace("{pages}", "\" counter(pages) \"")
+        return "\"$escaped\""
     }
 
     private fun pointsToMils(points: Double): Int = (points * 1000 / 72).toInt()
 
     private fun ReadableMap.getDoubleOrNull(key: String): Double? =
         if (hasKey(key) && !isNull(key)) getDouble(key) else null
+
+    private fun ReadableMap.getMapOrNull(key: String): ReadableMap? =
+        if (hasKey(key) && !isNull(key)) getMap(key) else null
 
     @Throws(IOException::class)
     private fun getTempFile(fileName: String): File {
