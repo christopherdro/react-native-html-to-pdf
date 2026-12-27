@@ -43,6 +43,11 @@ react {
     //   See https://github.com/react-native-community/cli/blob/main/docs/commands.md#bundle
     // extraPackagerArgs = []
 
+    // Build with -Pe2e to run the end-to-end tests instead of the demo app
+    if (project.hasProperty("e2e")) {
+        entryFile = file("../../e2e/index.js")
+    }
+
     /* Hermes Commands */
     //   The hermes compiler command to run. By default it is 'hermesc'
     // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
@@ -73,6 +78,10 @@ def enableProguardInReleaseBuilds = false
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 android {
+    // The e2e app reports its results to a server on the host over plain HTTP
+    if (project.hasProperty("e2e")) {
+        sourceSets.release.manifest.srcFile "src/debug/AndroidManifest.xml"
+    }
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion

@@ -76,6 +76,15 @@ Remember to add tests for your change if possible. Run the unit tests by:
 yarn test
 ```
 
+The end-to-end tests build the example app, generate PDFs on a simulator or emulator, and check their contents. They need [poppler](https://poppler.freedesktop.org/) (`brew install poppler`) and, for Android, a running emulator:
+
+```sh
+yarn example e2e:android
+yarn example e2e:ios
+```
+
+The conversions live in `example/e2e/App.tsx` and the checks in `example/e2e/run.mjs`.
+
 ### Commit message convention
 
 We follow the [conventional commits specification](https://www.conventionalcommits.org/en) for our commit messages:
