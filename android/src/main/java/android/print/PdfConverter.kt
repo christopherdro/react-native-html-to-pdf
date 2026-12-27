@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import java.io.File
+import org.json.JSONObject
 
 /**
  * Converts one HTML document to a PDF file and settles [promise] exactly once.
@@ -27,7 +28,7 @@ class PdfConverter(
     private val html: String,
     private val file: File,
     private val printAttributes: PrintAttributes,
-    private val pageMargin: String?,
+    private val pageStyle: String?,
     private val shouldEncode: Boolean,
     private val baseURL: String?,
     private val promise: Promise
@@ -74,10 +75,10 @@ class PdfConverter(
             if (isPrinting || isFinished) return
             isPrinting = true
 
-            if (pageMargin == null) {
+            if (pageStyle == null) {
                 print(view)
             } else {
-                view.evaluateJavascript(pageMarginScript(pageMargin)) { print(view) }
+                view.evaluateJavascript(pageStyleScript(pageStyle)) { print(view) }
             }
         }
 
@@ -95,10 +96,10 @@ class PdfConverter(
 
     // PrintAttributes margins make the WebView hang without ever finishing the
     // write, so set them in CSS. Going first lets the document's own @page win.
-    private fun pageMarginScript(margin: String) = """
+    private fun pageStyleScript(css: String) = """
         (function () {
           var style = document.createElement('style');
-          style.textContent = '@page { margin: $margin; }';
+          style.textContent = ${JSONObject.quote(css)};
           document.head.insertBefore(style, document.head.firstChild);
         })();
     """.trimIndent()

@@ -5,15 +5,87 @@
 
 #define PDFSize CGSizeMake(612, 792)
 
+// A line of text printed in the top or bottom padding of every page.
+@interface HtmlToPdfPageText : NSObject
+@property(nonatomic, copy) NSString *left;
+@property(nonatomic, copy) NSString *center;
+@property(nonatomic, copy) NSString *right;
+@property(nonatomic, assign) CGFloat fontSize;
+@end
+
+@implementation HtmlToPdfPageText
+- (void)drawInRect:(CGRect)rect
+              page:(NSInteger)page
+     numberOfPages:(NSInteger)numberOfPages {
+  [self draw:self.left
+         alignment:NSTextAlignmentLeft
+            inRect:rect
+              page:page
+     numberOfPages:numberOfPages];
+  [self draw:self.center
+         alignment:NSTextAlignmentCenter
+            inRect:rect
+              page:page
+     numberOfPages:numberOfPages];
+  [self draw:self.right
+         alignment:NSTextAlignmentRight
+            inRect:rect
+              page:page
+     numberOfPages:numberOfPages];
+}
+
+- (void)draw:(NSString *)text
+        alignment:(NSTextAlignment)alignment
+           inRect:(CGRect)rect
+             page:(NSInteger)page
+    numberOfPages:(NSInteger)numberOfPages {
+  if (!text) {
+    return;
+  }
+
+  text = [text stringByReplacingOccurrencesOfString:@"{pages}"
+                                         withString:@(numberOfPages).stringValue];
+  text = [text stringByReplacingOccurrencesOfString:@"{page}"
+                                         withString:@(page).stringValue];
+
+  NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+  style.alignment = alignment;
+  NSDictionary *attributes = @{
+    NSFontAttributeName : [UIFont systemFontOfSize:self.fontSize],
+    NSForegroundColorAttributeName : UIColor.blackColor,
+    NSParagraphStyleAttributeName : style,
+  };
+
+  CGFloat height =
+      [text boundingRectWithSize:CGSizeMake(rect.size.width, CGFLOAT_MAX)
+                         options:NSStringDrawingUsesLineFragmentOrigin
+                      attributes:attributes
+                         context:nil]
+          .size.height;
+  [text drawInRect:CGRectMake(rect.origin.x, CGRectGetMidY(rect) - height / 2,
+                              rect.size.width, height)
+      withAttributes:attributes];
+}
+@end
+
 @implementation UIPrintPageRenderer (PDF)
 - (NSData *)printToPDF:(NSInteger *)_numberOfPages
-       backgroundColor:(UIColor *)_bgColor {
+       backgroundColor:(UIColor *)_bgColor
+                header:(HtmlToPdfPageText *)header
+                footer:(HtmlToPdfPageText *)footer {
   NSMutableData *pdfData = [NSMutableData data];
   UIGraphicsBeginPDFContextToData(pdfData, self.paperRect, nil);
 
   [self prepareForDrawingPages:NSMakeRange(0, self.numberOfPages)];
 
   CGRect bounds = UIGraphicsGetPDFContextBounds();
+  CGRect content = self.printableRect;
+  CGRect headerRect = CGRectMake(CGRectGetMinX(content), 0,
+                                 content.size.width, CGRectGetMinY(content));
+  CGRect footerRect =
+      CGRectMake(CGRectGetMinX(content), CGRectGetMaxY(content),
+                 content.size.width,
+                 CGRectGetMaxY(self.paperRect) - CGRectGetMaxY(content));
 
   for (int i = 0; i < self.numberOfPages; i++) {
     UIGraphicsBeginPDFPage();
@@ -23,6 +95,9 @@
     CGContextFillRect(currentContext, self.paperRect);
 
     [self drawPageAtIndex:i inRect:bounds];
+
+    [header drawInRect:headerRect page:i + 1 numberOfPages:self.numberOfPages];
+    [footer drawInRect:footerRect page:i + 1 numberOfPages:self.numberOfPages];
   }
 
   *_numberOfPages = self.numberOfPages;
@@ -42,12 +117,28 @@
 @property(nonatomic, strong) UIColor *bgColor;
 @property(nonatomic, assign) CGSize pdfSize;
 @property(nonatomic, assign) UIEdgeInsets padding;
+@property(nonatomic, strong) HtmlToPdfPageText *header;
+@property(nonatomic, strong) HtmlToPdfPageText *footer;
 @property(nonatomic, assign) BOOL base64;
 @property(nonatomic, assign) BOOL shouldPrintBackgrounds;
 @end
 
 @implementation HtmlToPdfJob
 @end
+
+static HtmlToPdfPageText *
+PageTextFromOptions(std::optional<JS::NativeHtmlToPdf::PDFPageText> options) {
+  if (!options) {
+    return nil;
+  }
+
+  HtmlToPdfPageText *text = [HtmlToPdfPageText new];
+  text.left = options->left();
+  text.center = options->center();
+  text.right = options->right();
+  text.fontSize = options->fontSize().value_or(10);
+  return text;
+}
 
 @implementation HtmlToPdf {
   RCTEventDispatcher *_eventDispatcher;
@@ -142,13 +233,16 @@ RCT_EXPORT_MODULE()
   job.pdfSize = CGSizeMake(options.width().value_or(PDFSize.width),
                            options.height().value_or(PDFSize.height));
 
+  job.header = PageTextFromOptions(options.header());
+  job.footer = PageTextFromOptions(options.footer());
+
   if (options.padding()) {
     CGFloat padding = options.padding().value();
     job.padding = UIEdgeInsetsMake(padding, padding, padding, padding);
   } else {
-    job.padding = UIEdgeInsetsMake(options.paddingTop().value_or(10),
+    job.padding = UIEdgeInsetsMake(options.paddingTop().value_or(job.header ? 36 : 10),
                                    options.paddingLeft().value_or(10),
-                                   options.paddingBottom().value_or(10),
+                                   options.paddingBottom().value_or(job.footer ? 36 : 10),
                                    options.paddingRight().value_or(10));
   }
 
@@ -232,7 +326,9 @@ RCT_EXPORT_MODULE()
 
   NSInteger numberOfPages = 0;
   NSData *pdfData = [render printToPDF:&numberOfPages
-                       backgroundColor:job.bgColor];
+                       backgroundColor:job.bgColor
+                                header:job.header
+                                footer:job.footer];
 
   if (!pdfData) {
     [self failActiveJobWithError:RCTErrorWithMessage(

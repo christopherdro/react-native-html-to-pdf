@@ -74,11 +74,54 @@ export default class Example extends Component {
 
 On Android, an `@page` margin in your own CSS takes priority over the padding options.
 
+#### Header and footer
+
+| Param    | Type          | Note                                     |
+| -------- | ------------- | ---------------------------------------- |
+| `header` | `PDFPageText` | Text in the top padding of every page    |
+| `footer` | `PDFPageText` | Text in the bottom padding of every page |
+
+`PDFPageText` takes the strings `left`, `center` and `right`, and a `fontSize` in points (10 by default). `{page}` and `{pages}` are replaced with the page number and the total number of pages:
+
+```javascript
+await generatePDF({
+  html,
+  padding: 48,
+  header: { left: 'Invoice 1042', right: 'Acme Inc.' },
+  footer: { center: 'Page {page} of {pages}' },
+});
+```
+
+Both are plain text on a single line, so HTML and images don't work here. `paddingTop` defaults to 36 with a header, and `paddingBottom` defaults to 36 with a footer. If you set the padding yourself, leave enough room for the text.
+
+On Android this needs WebView 131 or newer. Older versions create the PDF without the header and footer. Devices get WebView updates from the Play Store, but emulators often have an old version.
+
 #### iOS Only
 
 | Param     | Type   | Default | Note                            |
 | --------- | ------ | ------- | ------------------------------- |
 | `bgColor` | string | #F6F5F0 | Background color in Hexadecimal |
+
+## Multi-page documents
+
+Long content continues on the next page. Use CSS to control where pages break:
+
+```css
+/* Start a new page before every chapter */
+.chapter {
+  page-break-before: always;
+}
+
+/* Don't split a card over two pages */
+.card {
+  page-break-inside: avoid;
+}
+```
+
+Use the `padding` options for the space around each page, because iOS ignores `@page` margins. Tables behave differently on iOS:
+
+- `page-break-inside: avoid` has no effect on table rows, so a row can be split over two pages. Use `div` elements for rows that need to stay whole.
+- A `<thead>` prints only once. Android repeats it on every page.
 
 ## Contributing
 

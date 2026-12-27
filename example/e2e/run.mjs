@@ -202,6 +202,42 @@ function checkResults(results) {
         assert(words.at(-1).yMax <= 721, `page ${index + 1} bottom padding`);
       });
     },
+    'header and footer print on every page': () => {
+      const pdf = readPdf('pageText', results.pageText);
+      assert(pdf.pages > 1, 'expected more than one page');
+      const header = ['Left', '&quot;Quoted\\Right&quot;'];
+      const lines = pdf.words.flatMap((words, index) => {
+        const page = `page ${index + 1}`;
+        const footer = ['Page', `${index + 1}`, 'of', `${pdf.pages}`];
+        const above = words.filter((word) => word.yMax <= 36);
+        const below = words.filter((word) => word.yMin >= 756);
+        assert.deepEqual(above.map((word) => word.text).sort(), header.sort());
+        assert.deepEqual(
+          below.map((word) => word.text),
+          footer
+        );
+        near((below[0].xMin + below.at(-1).xMax) / 2, 306, `${page} footer`);
+        const right = above.find((word) => word.text.includes('Right'));
+        assert(right.xMin > 306 && right.xMax <= 612, `${page} header right`);
+        return words.filter((word) => word.text.startsWith('Line'));
+      });
+      assert.equal(lines.length, 100);
+    },
+    'css page breaks work': () => {
+      const pdf = readPdf('pageBreak', results.pageBreak);
+      assert.deepEqual(
+        pdf.words.map((words) => words.map((word) => word.text)),
+        [['One'], ['Two']]
+      );
+    },
+    'blocks stay whole with page-break-inside': () => {
+      const pdf = readPdf('keepBlocks', results.keepBlocks);
+      assert(pdf.pages > 1, 'expected more than one page');
+      assert.equal(pdf.words.flat().length, 120);
+      pdf.words.forEach((words, index) =>
+        assert.equal(words.length % 3, 0, `page ${index + 1} splits a block`)
+      );
+    },
     'missing html rejects': () => {
       assert.match(results.missingHtml.error ?? '', /invalid html/i);
     },
