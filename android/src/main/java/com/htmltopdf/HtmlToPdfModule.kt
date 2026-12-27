@@ -1,13 +1,14 @@
 package com.htmltopdf
 
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.print.PdfConverter
 import android.print.PrintAttributes
 import android.util.Log
-import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
-import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
 import java.io.File
 import java.io.IOException
@@ -29,8 +30,17 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
         private const val BASE_URL = "baseURL"
         private const val HEIGHT = "height"
         private const val WIDTH = "width"
+        private const val PADDING = "padding"
+        private const val PADDING_TOP = "paddingTop"
+        private const val PADDING_BOTTOM = "paddingBottom"
+        private const val PADDING_LEFT = "paddingLeft"
+        private const val PADDING_RIGHT = "paddingRight"
         private const val PDF_EXTENSION = ".pdf"
         private const val PDF_PREFIX = "PDF_"
+
+        // US Letter, in points
+        private const val DEFAULT_WIDTH = 612.0
+        private const val DEFAULT_HEIGHT = 792.0
     }
 
     override fun getName(): String = NAME
@@ -39,14 +49,6 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
         Log.d(TAG, "convert called with options: $options")
 
         try {
-            // Check if we need to force reset the converter (as a safety measure)
-            val pdfConverter = android.print.PdfConverter.getInstance()
-            
-            // If this is a retry after getting CONVERSION_IN_PROGRESS, force reset
-            if (options.hasKey("forceReset") && options.getBoolean("forceReset")) {
-                Log.d(TAG, "Force resetting PDF converter as requested")
-                pdfConverter.forceReset()
-            }
             // Get HTML content
             val htmlString = if (options.hasKey(HTML)) {
                 options.getString(HTML)
@@ -93,29 +95,6 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
                 getTempFile(fileName)
             }
 
-            // Handle custom page size
-            val pageSize = if (options.hasKey(HEIGHT) && options.hasKey(WIDTH)) {
-                val width = options.getInt(WIDTH)
-                val height = options.getInt(HEIGHT)
-                Log.d(TAG, "Custom page size: ${width}x${height}")
-
-                PrintAttributes.Builder()
-                    .setMediaSize(
-                        PrintAttributes.MediaSize(
-                            "custom", "CUSTOM",
-                            (width * 1000 / 72.0).toInt(),
-                            (height * 1000 / 72.0).toInt()
-                        )
-                    )
-                    .setResolution(
-                        PrintAttributes.Resolution("RESOLUTION_ID", "RESOLUTION_ID", 600, 600)
-                    )
-                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                    .build()
-            } else {
-                null
-            }
-
             // Get other options
             val shouldEncode = options.hasKey(BASE_64) && options.getBoolean(BASE_64)
             val baseURL = if (options.hasKey(BASE_URL)) options.getString(BASE_URL) else null
@@ -125,14 +104,17 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
             Log.d(TAG, "- Base64: $shouldEncode")
             Log.d(TAG, "- BaseURL: $baseURL")
 
-            // Convert to PDF
-            convertToPDF(
-                htmlString = htmlString,
-                file = destinationFile,
-                shouldEncode = shouldEncode,
-                promise = promise,
-                baseURL = baseURL,
-                printAttributes = pageSize
+            enqueue(
+                PdfConverter(
+                    context = reactContext,
+                    html = htmlString,
+                    file = destinationFile,
+                    printAttributes = getPrintAttributes(options),
+                    pageMargin = getPageMargin(options),
+                    shouldEncode = shouldEncode,
+                    baseURL = baseURL,
+                    promise = promise
+                )
             )
 
         } catch (e: Exception) {
@@ -141,45 +123,53 @@ class HtmlToPdfModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
-        private fun convertToPDF(
-        htmlString: String,
-        file: File,
-        shouldEncode: Boolean,
-        promise: Promise,
-        baseURL: String?,
-        printAttributes: PrintAttributes?
-    ) {
-        try {
-            Log.d(TAG, "Starting PDF conversion using PdfConverter")
-            
-            // Create the result map that will be passed to PdfConverter
-            val resultMap: WritableMap = Arguments.createMap()
-            
-            // Get PdfConverter instance and set custom print attributes if provided
-            val pdfConverter = android.print.PdfConverter.getInstance()
-            
-            if (printAttributes != null) {
-                pdfConverter.setPdfPrintAttrs(printAttributes)
-            }
-            
-            // Convert HTML to PDF using the actual PdfConverter
-            pdfConverter.convert(
-                reactContext,
-                htmlString,
-                file,
-                shouldEncode,
-                resultMap,
-                promise,
-                baseURL
-            )
-            
-            Log.d(TAG, "PDF conversion initiated successfully")
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Error during PDF conversion", e)
-            promise.reject("PDF_CONVERSION_ERROR", "Failed to convert HTML to PDF: ${e.message}", e)
+    // Conversions run one at a time, in call order. Only touched on the main thread.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val queue = ArrayDeque<PdfConverter>()
+
+    private fun enqueue(converter: PdfConverter) {
+        mainHandler.post {
+            queue.addLast(converter)
+            if (queue.size == 1) startNext()
         }
     }
+
+    private fun startNext() {
+        queue.firstOrNull()?.start {
+            mainHandler.post {
+                queue.removeFirst()
+                startNext()
+            }
+        }
+    }
+
+    private fun getPrintAttributes(options: ReadableMap): PrintAttributes {
+        val width = options.getDoubleOrNull(WIDTH) ?: DEFAULT_WIDTH
+        val height = options.getDoubleOrNull(HEIGHT) ?: DEFAULT_HEIGHT
+
+        return PrintAttributes.Builder()
+            .setMediaSize(
+                PrintAttributes.MediaSize("custom", "CUSTOM", pointsToMils(width), pointsToMils(height))
+            )
+            .setResolution(PrintAttributes.Resolution("RESOLUTION_ID", "RESOLUTION_ID", 600, 600))
+            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+            .build()
+    }
+
+    /** CSS margin for the padding options, or null when none are set. */
+    private fun getPageMargin(options: ReadableMap): String? {
+        val padding = options.getDoubleOrNull(PADDING)
+        val sides = listOf(PADDING_TOP, PADDING_RIGHT, PADDING_BOTTOM, PADDING_LEFT)
+            .map { padding ?: options.getDoubleOrNull(it) }
+
+        if (sides.all { it == null }) return null
+        return sides.joinToString(" ") { "${it ?: 0.0}pt" }
+    }
+
+    private fun pointsToMils(points: Double): Int = (points * 1000 / 72).toInt()
+
+    private fun ReadableMap.getDoubleOrNull(key: String): Double? =
+        if (hasKey(key) && !isNull(key)) getDouble(key) else null
 
     @Throws(IOException::class)
     private fun getTempFile(fileName: String): File {
