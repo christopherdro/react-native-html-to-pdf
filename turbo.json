@@ -1,5 +1,22 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "package.json",
+    "*.podspec",
+    "src/**",
+    "android/src/**",
+    "android/*.gradle",
+    "android/gradle.properties",
+    "ios/*",
+    "example/android/app/src/**",
+    "example/android/app/build.gradle",
+    "example/android/*.gradle",
+    "example/android/gradle.properties",
+    "example/android/gradle/wrapper/*",
+    "example/ios/HtmlToPdfExample/**",
+    "example/ios/HtmlToPdfExample.xcodeproj/project.pbxproj",
+    "example/ios/Podfile"
+  ],
   "pipeline": {
     "build:android": {
       "env": ["ORG_GRADLE_PROJECT_newArchEnabled"],
